@@ -1,0 +1,25 @@
+{
+  "name": "fitsats-backend",
+  "version": "1.2.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/server.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "dev": "tsx watch src/server.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@stacks/network": "6.17.0",
+    "@stacks/transactions": "6.17.0",
+    "dotenv": "16.4.5",
+    "express": "4.21.2"
+  },
+  "devDependencies": {
+    "@types/express": "4.17.21",
+    "@types/node": "20.17.19",
+    "tsx": "4.19.2",
+    "typescript": "5.6.3"
+  }
+}
