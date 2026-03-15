@@ -15,16 +15,21 @@ class WatchViewModel: ObservableObject {
         defer { state.isLoading = false }
         do {
             let ws = try await api.fetchState(watchUserId: state.watchUserId)
-            state.streak              = ws.streak
-            state.stakedSBTC          = ws.stakedSBTC
-            state.stakedUSDCx         = ws.stakedUSDCx
-            state.pendingRewards      = ws.pendingRewards
-            state.poolBalance         = ws.poolBalance
-            state.challengeActive     = ws.challengeActive
-            state.blocksUntilDeadline = ws.blocksUntilDeadline
-            state.statusMessage       = ws.statusMessage
+            state.streak = ws.streak
+            state.pendingRewards = Double(ws.pendingRewards) ?? 0.0
+            state.txHash = ws.lastTxId.isEmpty ? nil : ws.lastTxId
+
+            // Don't clobber a locally configured wallet with backend placeholder.
+            if state.walletAddress.isEmpty && ws.walletAddress != "unlinked-wallet" {
+                state.walletAddress = ws.walletAddress
+            }
+
+            // Backend doesn't currently expose pool/deadline, keep local defaults.
+            state.challengeActive = ws.lastAction != "none"
+            state.statusMessage = statusMessageFromBackend(ws.lastAction)
+
             // Auto-claim check
-            if state.autoClaimEnabled && ws.pendingRewards > 0 && !ws.walletAddress.isEmpty && !state.claimInProgress {
+            if state.autoClaimEnabled && state.pendingRewards > 0 && !state.walletAddress.isEmpty && !state.claimInProgress {
                 await triggerAutoClaim()
             }
         } catch {
@@ -34,11 +39,24 @@ class WatchViewModel: ObservableObject {
 
     func joinChallenge(sBTCSats: Int, uSDCxMicro: Int) async {
         guard let state = appState else { return }
+        guard !state.walletAddress.isEmpty else {
+            state.lastError = "Set your wallet address first"
+            return
+        }
         state.isLoading = true
         defer { state.isLoading = false }
         do {
-            let res = try await api.joinChallenge(watchUserId: state.watchUserId, sBTCAmount: sBTCSats, uSDCxAmount: uSDCxMicro)
+            let res = try await api.joinChallenge(
+                watchUserId: state.watchUserId,
+                walletAddress: state.walletAddress,
+                challengeId: 1,
+                sbtcAmount: sBTCSats,
+                usdcxAmount: uSDCxMicro
+            )
             state.txHash = res.txId
+            state.challengeActive = true
+            state.stakedSBTC = Double(sBTCSats)
+            state.stakedUSDCx = Double(uSDCxMicro)
             state.statusMessage = "Joined! TX: \(res.txId?.prefix(8) ?? "pending")"
             await refresh()
         } catch {
@@ -48,10 +66,24 @@ class WatchViewModel: ObservableObject {
 
     func submitWorkout() async {
         guard let state = appState else { return }
+        guard state.challengeActive else { return }
+        guard !state.walletAddress.isEmpty else {
+            state.lastError = "Set your wallet address first"
+            return
+        }
         state.isLoading = true
         defer { state.isLoading = false }
         do {
-            let res = try await api.submitWorkoutProof(watchUserId: state.watchUserId)
+            // Placeholder payload for simulator; real device should use HealthKit-backed steps and device signing.
+            let steps = 1000
+            let timestamp = Int(Date().timeIntervalSince1970)
+            let res = try await api.verifyAndSubmit(
+                watchUserId: state.watchUserId,
+                walletAddress: state.walletAddress,
+                steps: steps,
+                timestamp: timestamp,
+                deviceSig: "simulator"
+            )
             state.txHash = res.txId
             state.statusMessage = "Workout logged ✓"
             await refresh()
@@ -88,14 +120,17 @@ class WatchViewModel: ObservableObject {
         guard let state = appState else { return }
         state.isLoading = true
         defer { state.isLoading = false }
-        do {
-            _ = try await api.updateWalletAddress(watchUserId: state.watchUserId, walletAddress: address)
-            state.walletAddress = address
-            state.statusMessage = "Wallet saved ✓"
-        } catch {
-            // Save locally even if backend fails
-            state.walletAddress = address
-            state.statusMessage = "Saved locally"
+        // Wallet is stored locally via @AppStorage; backend endpoints always require walletAddress in payload.
+        state.walletAddress = address
+        state.statusMessage = "Wallet saved ✓"
+    }
+
+    private func statusMessageFromBackend(_ lastAction: String) -> String {
+        switch lastAction {
+        case "join-challenge": return "Challenge joined"
+        case "verify-and-submit": return "Workout submitted"
+        case "claim-rewards": return "Rewards claimed"
+        default: return "Ready"
         }
     }
 }

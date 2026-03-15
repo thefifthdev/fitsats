@@ -27,6 +27,10 @@
 - Claim rewards -> `POST /watch/claim-rewards`
 - Refresh state -> `GET /watch/state/:watchUserId`
 
+## Swift Watch App Config
+- The native SwiftUI watch app defaults to `http://localhost:3001` unless `API_BASE_URL` is set in the app's Info.plist.
+- If backend `WATCH_SESSION_TOKEN` is set, also set `WATCH_SESSION_TOKEN` in Info.plist so the app includes `Authorization: Bearer ...`.
+
 ## Test: What and How
 - What: watch client can complete full backend-assisted flow.
 - How:

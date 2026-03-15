@@ -199,6 +199,22 @@
 2. Launch watch app simulator fresh.
 3. Confirm initial state refresh returns 200 and app status does not show watch_user_not_found.
 
+## 2026-03-15 (update 13)
+- Aligned native Swift watch app networking with the backend-assisted watch routes:
+  - default `API_BASE_URL` is now `http://localhost:3001`
+  - uses `/watch/join-challenge`, `/watch/verify-and-submit`, `/watch/claim-rewards`
+  - decodes `GET /watch/state/:watchUserId` wrapper `{ status, state }`
+- Added optional `WATCH_SESSION_TOKEN` Info.plist support so the app can authenticate when backend token auth is enabled.
+
+### What to test
+- With backend running, watch app no longer logs connection errors to `:3000` and routes no longer 404.
+- If backend has `WATCH_SESSION_TOKEN` set, watch app requests include `Authorization: Bearer ...` when Info.plist key is provided.
+
+### How to test
+1. `cd backend && npm run dev` (backend listens on `:3001` by default).
+2. Open Xcode project `fitstats/fitstats.xcodeproj` and run the watch app target in simulator.
+3. Tap Refresh and confirm `GET http://localhost:3001/watch/state/<watchUserId>` succeeds.
+
 ## 2026-03-03 (update 13)
 - Fixed watch compile errors caused by mismatched `ContentView`/`WatchViewModel` patterns.
 - Aligned `ContentView.swift` to existing app architecture (`AppState` + `WatchViewModel` via `EnvironmentObject`).

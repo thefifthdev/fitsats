@@ -2,34 +2,28 @@
 
 import Foundation
 
-struct WatchState: Codable {
-    var streak: Int
-    var stakedSBTC: Double
-    var stakedUSDCx: Double
-    var pendingRewards: Double
-    var poolBalance: Double
-    var challengeActive: Bool
-    var blocksUntilDeadline: Int
-    var statusMessage: String
+// Mirrors backend/src/server.ts `WatchState` shape (wrapped by `GET /watch/state/:watchUserId`).
+struct BackendWatchState: Codable {
+    var watchUserId: String
     var walletAddress: String
+    var streak: Int
+    var lastWorkoutHash: String
+    var lastSubmissionTs: Int
+    var lastTxId: String
+    var pendingRewards: String
+    var lastAction: String
+}
 
-    enum CodingKeys: String, CodingKey {
-        case streak, stakedSBTC = "staked_sbtc", stakedUSDCx = "staked_usdcx"
-        case pendingRewards = "pending_rewards", poolBalance = "pool_balance"
-        case challengeActive = "challenge_active"
-        case blocksUntilDeadline = "blocks_until_deadline"
-        case statusMessage = "status_message"
-        case walletAddress = "wallet_address"
-    }
+struct WatchStateResponse: Codable {
+    var status: String
+    var state: BackendWatchState
 }
 
 struct TxResponse: Codable {
-    var txId: String?
     var status: String
-    var message: String?
-    enum CodingKeys: String, CodingKey {
-        case txId = "tx_id", status, message
-    }
+    var txId: String?
+    var workoutHash: String?
+    var idempotent: Bool?
 }
 
 enum APIError: LocalizedError {
@@ -51,11 +45,13 @@ enum APIError: LocalizedError {
 class APIClient {
     static let shared = APIClient()
     private let baseURL: String
+    private let bearerToken: String?
 
     private init() {
-        // Uses build config — default to localhost for simulator
+        // Uses build config — default to backend dev port used across docs and TS runner.
         baseURL = Bundle.main.object(forInfoDictionaryKey: "API_BASE_URL") as? String
-            ?? "http://localhost:3000"
+            ?? "http://localhost:3001"
+        bearerToken = Bundle.main.object(forInfoDictionaryKey: "WATCH_SESSION_TOKEN") as? String
     }
 
     private func request<T: Decodable>(
@@ -69,6 +65,9 @@ class APIClient {
         var req = URLRequest(url: url, timeoutInterval: 15)
         req.httpMethod = method
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        if let token = bearerToken, !token.isEmpty {
+            req.setValue("Bearer \(token)", forHTTPHeaderField: "Authorization")
+        }
         if let body = body {
             req.httpBody = try? JSONSerialization.data(withJSONObject: body)
         }
@@ -91,39 +90,56 @@ class APIClient {
         }
     }
 
-    func fetchState(watchUserId: String) async throws -> WatchState {
-        return try await request(path: "/watch/state/\(watchUserId)")
+    func fetchState(watchUserId: String) async throws -> BackendWatchState {
+        let res: WatchStateResponse = try await request(path: "/watch/state/\(watchUserId)")
+        return res.state
     }
 
-    func joinChallenge(watchUserId: String, sBTCAmount: Int, uSDCxAmount: Int) async throws -> TxResponse {
+    func joinChallenge(
+        watchUserId: String,
+        walletAddress: String,
+        challengeId: Int,
+        sbtcAmount: Int,
+        usdcxAmount: Int
+    ) async throws -> TxResponse {
         return try await request(
-            path: "/watch/join",
+            path: "/watch/join-challenge",
             method: "POST",
-            body: ["watch_user_id": watchUserId, "sbtc_amount": sBTCAmount, "usdcx_amount": uSDCxAmount]
+            body: [
+                "watchUserId": watchUserId,
+                "walletAddress": walletAddress,
+                "challengeId": challengeId,
+                "sbtcAmount": sbtcAmount,
+                "usdcxAmount": usdcxAmount,
+            ]
         )
     }
 
-    func submitWorkoutProof(watchUserId: String) async throws -> TxResponse {
+    func verifyAndSubmit(
+        watchUserId: String,
+        walletAddress: String,
+        steps: Int,
+        timestamp: Int,
+        deviceSig: String
+    ) async throws -> TxResponse {
         return try await request(
-            path: "/watch/submit-workout",
+            path: "/watch/verify-and-submit",
             method: "POST",
-            body: ["watch_user_id": watchUserId]
+            body: [
+                "watchUserId": watchUserId,
+                "walletAddress": walletAddress,
+                "steps": steps,
+                "timestamp": timestamp,
+                "deviceSig": deviceSig,
+            ]
         )
     }
 
     func claimRewards(watchUserId: String, walletAddress: String) async throws -> TxResponse {
         return try await request(
-            path: "/watch/claim",
+            path: "/watch/claim-rewards",
             method: "POST",
-            body: ["watch_user_id": watchUserId, "wallet_address": walletAddress]
-        )
-    }
-
-    func updateWalletAddress(watchUserId: String, walletAddress: String) async throws -> TxResponse {
-        return try await request(
-            path: "/watch/wallet",
-            method: "POST",
-            body: ["watch_user_id": watchUserId, "wallet_address": walletAddress]
+            body: ["watchUserId": watchUserId, "walletAddress": walletAddress]
         )
     }
 }
