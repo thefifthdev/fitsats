@@ -1,0 +1,24 @@
+{
+  "name": "fitsats",
+  "version": "1.1.0",
+  "private": true,
+  "description": "FitSats scaffold with contracts, TypeScript backend, smartwatch app call layer, and living documentation governance",
+  "engines": {
+    "node": "20.x"
+  },
+  "scripts": {
+    "deploy": "node scripts/deploy-all.js",
+    "interact": "node scripts/interact-all.js",
+    "auto:dev": "sh scripts/auto-dev.sh",
+    "auto:onchain": "sh scripts/auto-onchain.sh",
+    "verify:docs": "node scripts/verify-doc-updates.js",
+    "prepare-hooks": "cp .githooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit"
+  },
+  "dependencies": {
+    "@stacks/blockchain-api-client": "7.14.1",
+    "@stacks/connect": "7.10.2",
+    "@stacks/network": "6.17.0",
+    "@stacks/transactions": "6.17.0",
+    "dotenv": "16.4.5"
+  }
+}
