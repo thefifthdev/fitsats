@@ -291,3 +291,19 @@ For every feature/change, append:
   2. build/run `fitstats Watch App`
   3. verify no `dynamicMember`/`StringProtocol` errors in `ContentView.swift`
 - Follow-up: delete legacy `ContentView.swift` if fully unused by production navigation
+
+## Feature Entry
+- Date: 2026-03-20
+- Feature: Web3 Landing Page for FitSats App
+- Contracts: none
+- Backend: none
+- Web/Landing: Scaffolded Next.js 14 landing page in `landing-page/` using Tailwind CSS and Framer Motion. Built to exactly match a minimalist, dark Fitbit-inspired aesthetic.
+- Docs: updated `llm.md` project memory.
+- Dependencies: React 18, Next 14.2.5, Tailwind CSS, Framer Motion, Lucide React
+- What to test: Landing page visual rendering, font display, image positioning, and interactive animated toast notifications for app downloads.
+- How to test:
+  1. `cd landing-page`
+  2. `npm install`
+  3. `npm run dev`
+  4. open `http://localhost:3000`
+- Follow-up: Add deployment pipeline to Vercel/Cloudflare. Wire waitlist API to the download buttons.
