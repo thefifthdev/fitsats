@@ -37,6 +37,8 @@ struct MainTabView: View {
             if let error = appState.lastError {
                 ErrorToast(message: error) {
                     appState.clearError()
+                } onTap: {
+                    appState.showErrorDetails = true
                 }
                 .transition(.move(edge: .top).combined(with: .opacity))
             }
@@ -47,6 +49,11 @@ struct MainTabView: View {
                     appState.txHash = nil
                 }
                 .transition(.move(edge: .top).combined(with: .opacity))
+            }
+        }
+        .sheet(isPresented: $appState.showErrorDetails) {
+            ErrorDetailView(message: appState.lastError ?? "Unknown error") {
+                appState.clearError()
             }
         }
     }

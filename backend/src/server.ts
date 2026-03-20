@@ -4,10 +4,14 @@ import dotenv from 'dotenv';
 import {
   buildClaimArgs,
   buildJoinArgs,
+  buildPrincipalArg,
   buildVerifyAndSubmitArgs,
   submitRelayedContractCall,
   type RelayerConfig,
 } from './relayer.js';
+import { getOracleKeys, normalizeHexInput, signOracleProof } from './oracle.js';
+import { verifyDeviceSignature } from './deviceSig.js';
+import { fetchPendingRewards, fetchVaultStatus } from './onchain.js';
 
 dotenv.config();
 
@@ -15,13 +19,22 @@ const app = express();
 app.use(express.json({ limit: '1mb' }));
 
 const PORT = Number(process.env.PORT || 3001);
-const ORACLE_PUBLIC_KEY = process.env.ORACLE_PUBLIC_KEY || '';
 const HOOK_SECRET = process.env.HOOK_SECRET || '';
 const WATCH_SESSION_TOKEN = process.env.WATCH_SESSION_TOKEN || '';
 const RELAYER_PRIVATE_KEY = process.env.RELAYER_PRIVATE_KEY || '';
 const RELAYER_ADDRESS = process.env.RELAYER_ADDRESS || '';
 const STACKS_NETWORK = process.env.STACKS_NETWORK === 'mainnet' ? 'mainnet' : 'testnet';
-const ORACLE_PROOF_HEX = process.env.ORACLE_PROOF_HEX || `0x${'22'.repeat(65)}`;
+const ORACLE_PROOF_HEX = process.env.ORACLE_PROOF_HEX || '';
+const FITSATS_VAULT = process.env.FITSATS_VAULT || '';
+const FITSATS_REWARD_POOL = process.env.FITSATS_REWARD_POOL || '';
+const FITSATS_VAULT_CONTRACT_NAME = process.env.FITSATS_VAULT_CONTRACT_NAME || 'fitsats-vault';
+const ADMIN_BEARER_TOKEN = process.env.ADMIN_BEARER_TOKEN || '';
+const SLASH_INACTIVITY_SECONDS = Number(process.env.SLASH_INACTIVITY_SECONDS || 86400);
+const SLASH_WATCHLIST = (process.env.SLASH_WATCHLIST || '')
+  .split(',')
+  .map((entry) => entry.trim())
+  .filter(Boolean);
+const CHAIN_STATE_ENABLED = process.env.CHAIN_STATE_ENABLED !== 'false';
 
 const relayerConfig: RelayerConfig = {
   privateKey: RELAYER_PRIVATE_KEY,
@@ -122,6 +135,16 @@ function ensureRelayerConfigured(res: Response): boolean {
   return true;
 }
 
+function requireAdminAuth(req: Request, res: Response): boolean {
+  if (!ADMIN_BEARER_TOKEN) return true;
+  const auth = req.header('authorization') || '';
+  if (auth !== `Bearer ${ADMIN_BEARER_TOKEN}`) {
+    res.status(401).json({ error: 'unauthorized_admin' });
+    return false;
+  }
+  return true;
+}
+
 function createWorkoutHash(walletAddress: string, steps: number, timestamp: number): string {
   const value = `${walletAddress}:${steps}:${timestamp}`;
   return `0x${crypto.createHash('sha256').update(value).digest('hex')}`;
@@ -153,21 +176,36 @@ app.post('/verify-workout', async (req: Request, res: Response) => {
     });
   }
 
+  const oracle = getOracleKeys();
+  if (!oracle.keys && oracle.error) {
+    return res.status(503).json({ error: oracle.error });
+  }
+
+  const proofHex =
+    oracle.keys?.privateKeyHex
+      ? signOracleProof(req.body.workoutHash, oracle.keys.privateKeyHex)
+      : normalizeHexInput(ORACLE_PROOF_HEX);
+
+  if (!proofHex) {
+    return res.status(503).json({ error: 'oracle_key_not_configured' });
+  }
+
   return res.status(200).json({
-    proof: req.body.signature,
+    proof: `0x${proofHex}`,
     workoutHash: req.body.workoutHash,
     timestamp: req.body.timestamp,
-    oraclePublicKey: ORACLE_PUBLIC_KEY,
+    oraclePublicKey: oracle.keys?.publicKeyHex,
     verified: true,
   });
 });
 
 app.get('/oracle-pubkey', async (_req: Request, res: Response) => {
-  if (!ORACLE_PUBLIC_KEY) {
-    return res.status(503).json({ error: 'oracle_key_not_configured' });
+  const oracle = getOracleKeys();
+  if (!oracle.keys) {
+    return res.status(503).json({ error: oracle.error || 'oracle_key_not_configured' });
   }
 
-  return res.status(200).json({ oraclePublicKey: ORACLE_PUBLIC_KEY });
+  return res.status(200).json({ oraclePublicKey: oracle.keys.publicKeyHex });
 });
 
 app.post('/hooks/vault-events', async (req: Request, res: Response) => {
@@ -188,6 +226,15 @@ app.post('/watch/verify-and-submit', async (req: Request, res: Response) => {
   }
 
   const { watchUserId, walletAddress, steps, timestamp } = req.body;
+  const deviceSig = req.body.deviceSig || '';
+  const deviceCheck = verifyDeviceSignature(
+    { watchUserId, walletAddress, steps, timestamp },
+    deviceSig
+  );
+  if (!deviceCheck.ok) {
+    return res.status(401).json({ error: deviceCheck.error || 'device_sig_invalid' });
+  }
+
   const idemKey = `${watchUserId}:${timestamp}:verify-and-submit`;
   const existingTx = idempotencyStore.get(idemKey);
   if (existingTx) {
@@ -195,12 +242,24 @@ app.post('/watch/verify-and-submit', async (req: Request, res: Response) => {
   }
 
   const workoutHash = createWorkoutHash(walletAddress, steps, timestamp);
+  const oracle = getOracleKeys();
+  if (!oracle.keys && oracle.error) {
+    return res.status(503).json({ error: oracle.error });
+  }
+  const proofHex =
+    oracle.keys?.privateKeyHex
+      ? signOracleProof(workoutHash, oracle.keys.privateKeyHex)
+      : normalizeHexInput(ORACLE_PROOF_HEX);
+
+  if (!proofHex) {
+    return res.status(503).json({ error: 'oracle_key_not_configured' });
+  }
 
   try {
     const txId = await submitRelayedContractCall(relayerConfig, {
-      contractName: 'fitsats-vault',
+      contractName: FITSATS_VAULT_CONTRACT_NAME,
       functionName: 'submit-workout-proof',
-      functionArgs: buildVerifyAndSubmitArgs(ORACLE_PROOF_HEX, workoutHash, timestamp),
+      functionArgs: buildVerifyAndSubmitArgs(`0x${proofHex}`, workoutHash, timestamp),
     });
 
     idempotencyStore.set(idemKey, txId);
@@ -211,7 +270,12 @@ app.post('/watch/verify-and-submit', async (req: Request, res: Response) => {
     state.lastTxId = txId;
     state.lastAction = 'verify-and-submit';
 
-    return res.status(200).json({ status: 'ok', txId, workoutHash });
+    return res.status(200).json({
+      status: 'ok',
+      txId,
+      workoutHash,
+      deviceSigVerified: deviceCheck.verified,
+    });
   } catch (error) {
     return res.status(502).json({
       error: 'relay_failed',
@@ -236,7 +300,7 @@ app.post('/watch/join-challenge', async (req: Request, res: Response) => {
 
   try {
     const txId = await submitRelayedContractCall(relayerConfig, {
-      contractName: 'fitsats-vault',
+      contractName: FITSATS_VAULT_CONTRACT_NAME,
       functionName: 'join-challenge',
       functionArgs: buildJoinArgs(challengeId, sbtcAmount, usdcxAmount),
     });
@@ -271,7 +335,7 @@ app.post('/watch/claim-rewards', async (req: Request, res: Response) => {
 
   try {
     const txId = await submitRelayedContractCall(relayerConfig, {
-      contractName: 'fitsats-vault',
+      contractName: FITSATS_VAULT_CONTRACT_NAME,
       functionName: 'claim-rewards',
       functionArgs: buildClaimArgs(),
     });
@@ -297,7 +361,80 @@ app.get('/watch/state/:watchUserId', async (req: Request, res: Response) => {
     watchStateStore.get(watchUserId) ??
     getOrCreateWatchState(watchUserId, 'unlinked-wallet');
 
+  if (CHAIN_STATE_ENABLED && state.walletAddress && state.walletAddress !== 'unlinked-wallet') {
+    try {
+      if (FITSATS_VAULT) {
+        const vault = await fetchVaultStatus(FITSATS_VAULT, state.walletAddress);
+        if (vault) {
+          state.streak = vault.streak;
+          state.lastSubmissionTs = vault.lastProofTs;
+        }
+      }
+      if (FITSATS_REWARD_POOL) {
+        const pending = await fetchPendingRewards(FITSATS_REWARD_POOL, state.walletAddress);
+        state.pendingRewards = pending;
+      }
+    } catch (_) {
+      // Fall back to in-memory state when chain data is unavailable.
+    }
+  }
+
   return res.status(200).json({ status: 'ok', state });
+});
+
+app.post('/admin/slash-missed', async (req: Request, res: Response) => {
+  if (!requireAdminAuth(req, res)) return;
+  if (!ensureRelayerConfigured(res)) return;
+
+  const users: string[] = Array.isArray(req.body?.users) ? req.body.users : SLASH_WATCHLIST;
+  const cutoffTs =
+    typeof req.body?.cutoffTs === 'number'
+      ? req.body.cutoffTs
+      : Math.floor(Date.now() / 1000) - SLASH_INACTIVITY_SECONDS;
+
+  if (!users.length) {
+    return res.status(400).json({ error: 'no_users_provided' });
+  }
+  if (!FITSATS_VAULT) {
+    return res.status(503).json({ error: 'vault_not_configured' });
+  }
+
+  const slashed: string[] = [];
+  const skipped: string[] = [];
+  const errors: Array<{ user: string; error: string }> = [];
+
+  for (const user of users) {
+    try {
+      const vault = await fetchVaultStatus(FITSATS_VAULT, user);
+      if (!vault || vault.lastProofTs === 0 || vault.lastProofTs >= cutoffTs) {
+        skipped.push(user);
+        continue;
+      }
+
+      const txId = await submitRelayedContractCall(relayerConfig, {
+        contractName: FITSATS_VAULT_CONTRACT_NAME,
+        functionName: 'check-and-slash',
+        functionArgs: [buildPrincipalArg(user)],
+      });
+
+      slashed.push(user);
+      idempotencyStore.set(`${user}:slash:${cutoffTs}`, txId);
+    } catch (error) {
+      errors.push({
+        user,
+        error: error instanceof Error ? error.message : 'slash_failed',
+      });
+    }
+  }
+
+  return res.status(200).json({
+    status: 'ok',
+    cutoffTs,
+    evaluated: users.length,
+    slashed,
+    skipped,
+    errors,
+  });
 });
 
 app.listen(PORT, () => {

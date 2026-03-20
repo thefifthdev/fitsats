@@ -30,6 +30,8 @@
 ## Swift Watch App Config
 - The native SwiftUI watch app defaults to `http://localhost:3001` unless `API_BASE_URL` is set in the app's Info.plist.
 - If backend `WATCH_SESSION_TOKEN` is set, also set `WATCH_SESSION_TOKEN` in Info.plist so the app includes `Authorization: Bearer ...`.
+- To enable device signature verification, set `DEVICE_SHARED_SECRET` in Info.plist. The watch app HMACs
+  `watchUserId:walletAddress:steps:timestamp` with SHA-256 and sends the hex digest as `deviceSig`.
 
 ## Test: What and How
 - What: watch client can complete full backend-assisted flow.

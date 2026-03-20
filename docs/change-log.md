@@ -1,5 +1,34 @@
 # Change Log
 
+## 2026-03-20
+- Watch app now supports full error detail viewing:
+  - Error toast can be tapped to open a scrollable detail sheet.
+  - Server error JSON is parsed into `error: message` for clearer output.
+- Fixed Clarity syntax in `fitsats-vault-v2` so testnet/mainnet deployments no longer fail with `unexpected ')'`.
+- Added `fitsats-oracle-consumer` back to the deploy list so vault deployments don't abort on unresolved contract references.
+- Added `scripts/deploy-one.js` to deploy a single contract in a controlled order.
+- Fixed `get-vault-or-err` response typing in v1/v2 vault contracts to avoid deploy-time type errors.
+- Reverted runtime defaults to v1 vault/reward pool:
+  - Backend uses `FITSATS_VAULT` and `FITSATS_REWARD_POOL` only.
+  - Deploy and interact scripts now target v1 contracts by default.
+- Added paste/copy controls to the watch wallet edit sheet for faster address entry.
+
+### What to test
+- Join/submit/claim failures show readable error toast.
+- Tapping the error toast opens the full error detail sheet.
+- `clarinet check contracts/fitsats/fitsats-vault-v2.clar` passes and deploy succeeds.
+- `npm run deploy` includes `fitsats-oracle-consumer` and vault deploys no longer fail with unresolved contract.
+- `node scripts/deploy-one.js <name> <path>` deploys a single contract with the expected nonce and prints the tx id.
+- Deploying `fitsats-vault` no longer fails with mixed response/tuple type error.
+- `npm run deploy` and `npm run interact` operate against v1 contracts by default.
+- Wallet edit sheet supports paste (system or clipboard fallback) and copy.
+
+### How to test
+1. Run backend and watch simulator.
+2. Trigger a known error (e.g. invalid relayer or auth).
+3. Confirm toast shows `relay_failed: ...` and tapping reveals full message.
+4. `clarinet check contracts/fitsats/fitsats-vault-v2.clar`
+
 ## 2026-03-02
 - Initialized FitSats scaffold with:
   - Jan-style deployment and interaction scripts
@@ -229,3 +258,48 @@
 2. Clean build folder, then build `fitstats Watch App`.
 3. Launch simulator and verify app enters splash -> wallet/main flow.
 4. Tap refresh/join/submit/claim paths and confirm no compile/runtime binding errors.
+
+## 2026-03-17 (update 14)
+- Added oracle signing support and device signature verification for watch submissions.
+- Added on-chain state refresh for watch `streak`, `lastSubmissionTs`, and `pendingRewards` when enabled.
+- Updated watchOS and TS watch runner to emit HMAC device signatures when `DEVICE_SHARED_SECRET` is configured.
+
+### What to test
+- `/watch/verify-and-submit` rejects invalid device signatures when `REQUIRE_DEVICE_SIG=true`.
+- Oracle proof is signed (not placeholder) and `secp256k1-verify` accepts it on-chain.
+- `GET /watch/state/:watchUserId` reflects on-chain vault/pending reward data when configured.
+
+### How to test
+1. Set `.env` with `ORACLE_PRIVATE_KEY` (or `ORACLE_PRIVATE_KEY_PEM_PATH`), `ORACLE_PUBLIC_KEY`, `DEVICE_SHARED_SECRET`,
+   `REQUIRE_DEVICE_SIG=true`, `FITSATS_VAULT`, `FITSATS_REWARD_POOL`.
+2. Start backend: `cd backend && npm run dev`.
+3. Run watch simulator or TS watch runner and submit a workout.
+4. Confirm `deviceSigVerified` is true and streak/pending rewards reflect chain state.
+
+## 2026-03-17 (update 15)
+- Added v2 vault and reward pool contracts with SIP-010 token transfers.
+- Added admin/cron slashing route that checks `last-proof-ts` before calling `check-and-slash`.
+- Updated deploy and interact scripts for v2 contracts.
+
+### What to test
+- V2 `configure-tokens` succeeds and joins transfer sBTC/USDCx into the vault.
+- `exit-early` and `check-and-slash` move penalties into reward pool v2.
+- `/admin/slash-missed` skips users with recent proofs and slashes stale ones.
+
+### How to test
+1. Deploy v2 contracts with `npm run deploy` and note new contract identifiers.
+2. Call `configure-tokens` on both v2 contracts with `SBTC_CONTRACT` and `USDCX_CONTRACT`.
+3. Join v2 challenge and submit a workout; verify balances on-chain.
+4. Set `ADMIN_BEARER_TOKEN`, `SLASH_INACTIVITY_SECONDS`, `FITSATS_VAULT_V2`, `FITSATS_VAULT_CONTRACT_NAME=fitsats-vault-v2`.
+5. POST `/admin/slash-missed` with a user list and verify slashes only for stale `last-proof-ts`.
+
+## 2026-03-17 (update 16)
+- Added cron runner script to call `/admin/slash-missed` on an interval.
+
+### What to test
+- `npm run cron:slash` uses `SLASH_WATCHLIST` and schedules calls to `/admin/slash-missed`.
+
+### How to test
+1. Set `.env` with `SLASH_WATCHLIST`, `SLASH_INACTIVITY_SECONDS`, `CRON_INTERVAL_SECONDS`, `FITSATS_API_BASE`.
+2. Start backend.
+3. Run `npm run cron:slash` and observe periodic logs.

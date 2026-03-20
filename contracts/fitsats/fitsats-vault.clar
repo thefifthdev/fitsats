@@ -20,7 +20,9 @@
 })
 
 (define-private (get-vault-or-err (user principal))
-  (unwrap! (map-get? vaults user) ERR_NOT_FOUND))
+  (match (map-get? vaults user)
+    vault (ok vault)
+    ERR_NOT_FOUND))
 
 (define-public (join-challenge (challenge-id uint) (sbtc-amount uint) (usdcx-amount uint))
   (begin
@@ -38,7 +40,7 @@
     (ok true)))
 
 (define-public (submit-workout-proof (proof (buff 65)) (workout-hash (buff 32)) (timestamp uint))
-  (let ((vault (get-vault-or-err tx-sender)))
+  (let ((vault (try! (get-vault-or-err tx-sender))))
     (begin
       (asserts!
         (is-ok (contract-call? .fitsats-oracle-consumer verify-workout-proof proof tx-sender workout-hash timestamp))
@@ -50,7 +52,7 @@
       (ok true))))
 
 (define-public (check-and-slash (user principal))
-  (let ((vault (get-vault-or-err user)))
+  (let ((vault (try! (get-vault-or-err user))))
     (let ((slash-sbtc (/ (* (get sbtc-staked vault) SLASH_RATE_BPS) BPS_DENOMINATOR)))
       (begin
         (asserts! (> slash-sbtc u0) ERR_NOTHING_STAKED)
@@ -65,7 +67,7 @@
   (contract-call? .fitsats-reward-pool claim-pending))
 
 (define-public (exit-early)
-  (let ((vault (get-vault-or-err tx-sender)))
+  (let ((vault (try! (get-vault-or-err tx-sender))))
     (let ((penalty (/ (* (get sbtc-staked vault) u2000) BPS_DENOMINATOR)))
       (begin
         (map-delete vaults tx-sender)

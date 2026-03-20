@@ -75,7 +75,7 @@ class APIClient {
             let (data, response) = try await URLSession.shared.data(for: req)
             let http = response as! HTTPURLResponse
             guard 200..<300 ~= http.statusCode else {
-                let msg = String(data: data, encoding: .utf8) ?? "Unknown error"
+                let msg = parseServerError(from: data)
                 throw APIError.server(http.statusCode, msg)
             }
             do {
@@ -88,6 +88,19 @@ class APIClient {
         } catch {
             throw APIError.network(error.localizedDescription)
         }
+    }
+
+    private func parseServerError(from data: Data) -> String {
+        if let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] {
+            let err = json["error"] as? String
+            let detail = json["message"] as? String
+            let combined = [err, detail].compactMap { $0?.trimmingCharacters(in: .whitespacesAndNewlines) }
+                .filter { !$0.isEmpty }
+            if !combined.isEmpty {
+                return combined.joined(separator: ": ")
+            }
+        }
+        return String(data: data, encoding: .utf8) ?? "Unknown error"
     }
 
     func fetchState(watchUserId: String) async throws -> BackendWatchState {

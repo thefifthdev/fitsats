@@ -39,6 +39,7 @@ async function getNonce(coreApiUrl: string, address: string): Promise<number> {
 export async function submitRelayedContractCall(config: RelayerConfig, call: RelayerCall): Promise<string> {
   const network = getNetwork(config.networkName);
   let nonce = await getNonce(network.coreApiUrl, config.contractAddress);
+  console.log("CONFIG", call, call.contractName)
 
   for (let attempt = 0; attempt < RETRY_LIMIT; attempt += 1) {
     try {
@@ -57,6 +58,7 @@ export async function submitRelayedContractCall(config: RelayerConfig, call: Rel
 
       const response = await broadcastTransaction(tx, network);
       if ('error' in response) {
+        console.log(response)
         throw new Error(response.reason || response.error || 'broadcast_failed');
       }
 

@@ -7,6 +7,7 @@ const {
   uintCV,
   bufferCV,
   standardPrincipalCV,
+  contractPrincipalCV,
 } = require('@stacks/transactions');
 const { StacksMainnet, StacksTestnet } = require('@stacks/network');
 const fs = require('fs');

@@ -16,6 +16,7 @@ class AppState: ObservableObject {
     @Published var statusMessage: String = "Ready"
     @Published var isLoading: Bool = false
     @Published var lastError: String? = nil
+    @Published var showErrorDetails: Bool = false
     @Published var txHash: String? = nil
     @Published var autoClaimEnabled: Bool = true
     @Published var claimInProgress: Bool = false
@@ -39,7 +40,12 @@ class AppState: ObservableObject {
         }
     }
 
-    func clearError() { withAnimation { lastError = nil } }
+    func clearError() {
+        withAnimation {
+            lastError = nil
+            showErrorDetails = false
+        }
+    }
 }
 
 enum DeadlineUrgency {

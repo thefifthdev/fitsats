@@ -11,6 +11,7 @@
     "interact": "node scripts/interact-all.js",
     "auto:dev": "sh scripts/auto-dev.sh",
     "auto:onchain": "sh scripts/auto-onchain.sh",
+    "cron:slash": "node scripts/cron-slash.js",
     "verify:docs": "node scripts/verify-doc-updates.js",
     "prepare-hooks": "cp .githooks/pre-commit .git/hooks/pre-commit && chmod +x .git/hooks/pre-commit"
   },

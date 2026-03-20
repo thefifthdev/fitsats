@@ -5,6 +5,8 @@ import SwiftUI
 struct ErrorToast: View {
     let message: String
     let onDismiss: () -> Void
+    let onTap: () -> Void
+    @State private var isPinned = false
 
     var body: some View {
         HStack(spacing: 6) {
@@ -14,7 +16,8 @@ struct ErrorToast: View {
             Text(message)
                 .font(.system(size: 9, weight: .medium))
                 .foregroundStyle(.white)
-                .lineLimit(2)
+                .lineLimit(4)
+                .fixedSize(horizontal: false, vertical: true)
             Spacer()
             Button(action: onDismiss) {
                 Image(systemName: "xmark")
@@ -32,7 +35,13 @@ struct ErrorToast: View {
         .padding(.horizontal, 6)
         .padding(.top, 2)
         .onAppear {
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { onDismiss() }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                if !isPinned { onDismiss() }
+            }
+        }
+        .onTapGesture {
+            isPinned = true
+            onTap()
         }
     }
 }

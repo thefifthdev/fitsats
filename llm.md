@@ -198,6 +198,53 @@ For every feature/change, append:
   1. open `fitstats/fitstats.xcodeproj`
   2. build `fitstats Watch App`
   3. verify no conformance errors in `ContentView.swift` / `fitstatsApp.swift`
+
+## Feature Entry
+- Date: 2026-03-17
+- Feature: Oracle-signed proofs + device signature verification + chain state refresh
+- Contracts: none
+- Backend: `/verify-workout`, `/oracle-pubkey`, `/watch/verify-and-submit`, `/watch/state/:watchUserId`
+- Mobile calls: watch `verify-and-submit` now uses HMAC `deviceSig` when configured
+- Docs: `docs/backend-routes.md`, `docs/smartwatch-calls.md`, `docs/change-log.md`, `.env.example`
+- Dependencies: none
+- What to test: oracle proof signing, device signature validation, on-chain state refresh
+- How to test:
+  1. set `.env` with `ORACLE_PRIVATE_KEY` (or `ORACLE_PRIVATE_KEY_PEM_PATH`), `ORACLE_PUBLIC_KEY`,
+     `DEVICE_SHARED_SECRET`, `REQUIRE_DEVICE_SIG=true`, `FITSATS_VAULT`, `FITSATS_REWARD_POOL`
+  2. `cd backend && npm run dev`
+  3. run watch app or `cd smartwatch && npm run dev` and submit a workout
+  4. confirm `deviceSigVerified` true and streak/pending rewards reflect chain state
+- Follow-up: persist watch state and idempotency to a datastore; add GPS/multi-source checks for anti-spoofing
+
+## Feature Entry
+- Date: 2026-03-17
+- Feature: V2 SIP-010 vault/reward pool + admin slashing flow
+- Contracts: `fitsats-vault-v2`, `fitsats-reward-pool-v2`
+- Backend: `/admin/slash-missed`, configurable vault contract name
+- Mobile calls: none
+- Docs: `docs/contracts.md`, `docs/backend-routes.md`, `docs/change-log.md`, `.env.example`
+- Dependencies: none
+- What to test: v2 token transfers, slashing transfers, admin slash route
+- How to test:
+  1. deploy v2 contracts and call `configure-tokens` on both contracts
+  2. join v2 challenge and confirm SIP-010 balances move into vault
+  3. call `/admin/slash-missed` with `cutoffTs` in the past and confirm slashing txs
+- Follow-up: add persistent participant registry and cron runner for slashing
+
+## Feature Entry
+- Date: 2026-03-17
+- Feature: Slash cron runner
+- Contracts: none
+- Backend: uses `/admin/slash-missed`
+- Mobile calls: none
+- Docs: `docs/backend-routes.md`, `docs/change-log.md`, `.env.example`
+- Dependencies: none
+- What to test: cron interval calls the admin slashing endpoint
+- How to test:
+  1. set `.env` with `SLASH_WATCHLIST`, `SLASH_INACTIVITY_SECONDS`, `CRON_INTERVAL_SECONDS`, `FITSATS_API_BASE`
+  2. start backend
+  3. run `npm run cron:slash` and confirm periodic slash logs
+- Follow-up: add durable schedule runner (systemd/PM2/GCP Cloud Scheduler) for production
 - Follow-up: add a minimal ViewModel unit test target for compile-time API smoke checks
 
 ## Feature Entry

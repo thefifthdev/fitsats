@@ -1,6 +1,9 @@
 // RewardsView.swift — Rewards & auto-claim management
 
 import SwiftUI
+#if os(iOS)
+import UIKit
+#endif
 
 struct RewardsView: View {
     @EnvironmentObject var appState: AppState
@@ -226,6 +229,7 @@ struct WalletEditSheet: View {
     @Environment(\.dismiss) var dismiss
     @State private var input: String = ""
     @State private var saving = false
+    @State private var clipboardNotice: String? = nil
     @FocusState private var focused: Bool
     let stacksOrange = Color(red: 0.91, green: 0.28, blue: 0.04)
 
@@ -244,6 +248,8 @@ struct WalletEditSheet: View {
                     .foregroundStyle(.white)
                     .multilineTextAlignment(.center)
                     .focused($focused)
+                    .textInputAutocapitalization(.characters)
+                    .disableAutocorrection(true)
                     .padding(8)
                     .background(
                         RoundedRectangle(cornerRadius: 10)
@@ -253,6 +259,39 @@ struct WalletEditSheet: View {
                                     .strokeBorder(isValid ? stacksOrange : .white.opacity(0.2), lineWidth: isValid ? 1.5 : 0.5)
                             )
                     )
+
+                #if os(iOS)
+                HStack(spacing: 8) {
+                    PasteButton(payloadType: String.self) { values in
+                        guard let first = values.first else { return }
+                        input = normalizeInput(first)
+                        clipboardNotice = "Pasted"
+                        focused = true
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(stacksOrange)
+
+                    Button("Copy") {
+                        let value = input.isEmpty ? appState.walletAddress : input
+                        guard !value.isEmpty else { return }
+                        writeClipboard(value)
+                        clipboardNotice = "Copied"
+                    }
+                    .buttonStyle(.bordered)
+                    .tint(.white.opacity(0.25))
+                }
+
+                if let notice = clipboardNotice {
+                    Text(notice)
+                        .font(.system(size: 8, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.6))
+                }
+                #else
+                Text("Paste is not available on watchOS. Use dictation or Scribble.")
+                    .font(.system(size: 8, weight: .medium))
+                    .foregroundStyle(.white.opacity(0.6))
+                    .multilineTextAlignment(.center)
+                #endif
 
                 Button {
                     saving = true
@@ -283,5 +322,23 @@ struct WalletEditSheet: View {
             input = appState.walletAddress
             focused = true
         }
+    }
+
+    private func normalizeInput(_ value: String) -> String {
+        value.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private func readClipboard() -> String? {
+        #if os(iOS)
+        return UIPasteboard.general.string
+        #else
+        return nil
+        #endif
+    }
+
+    private func writeClipboard(_ value: String) {
+        #if os(iOS)
+        UIPasteboard.general.string = value
+        #endif
     }
 }

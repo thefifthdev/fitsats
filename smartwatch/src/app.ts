@@ -4,6 +4,7 @@ import {
   joinChallengeFromWatch,
   verifyAndSubmitFromWatch,
 } from './backendClient.js';
+import { signDevicePayload } from './services/deviceSig.js';
 
 async function runWatchFlow() {
   const watchUserId = 'watch-user-001';
@@ -27,7 +28,7 @@ async function runWatchFlow() {
     walletAddress,
     steps: 7500,
     timestamp,
-    deviceSig: 'watch-device-signature-placeholder',
+    deviceSig: signDevicePayload(watchUserId, walletAddress, 7500, timestamp),
   }).catch((error) => ({ error: error instanceof Error ? error.message : 'verify_failed' }));
 
   console.log('Verify result:', verifyResult);

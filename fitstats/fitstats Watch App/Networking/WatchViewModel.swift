@@ -77,12 +77,18 @@ class WatchViewModel: ObservableObject {
             // Placeholder payload for simulator; real device should use HealthKit-backed steps and device signing.
             let steps = 1000
             let timestamp = Int(Date().timeIntervalSince1970)
+            let deviceSig = DeviceSigner.signature(
+                watchUserId: state.watchUserId,
+                walletAddress: state.walletAddress,
+                steps: steps,
+                timestamp: timestamp
+            ) ?? "simulator"
             let res = try await api.verifyAndSubmit(
                 watchUserId: state.watchUserId,
                 walletAddress: state.walletAddress,
                 steps: steps,
                 timestamp: timestamp,
-                deviceSig: "simulator"
+                deviceSig: deviceSig
             )
             state.txHash = res.txId
             state.statusMessage = "Workout logged ✓"

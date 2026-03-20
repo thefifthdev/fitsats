@@ -1,0 +1,26 @@
+{
+  "deployedContracts": [
+    {
+      "contract": "ST3WW7HZBWTXRQ14134RMJ7SH1Q83CVD9PS7DH036.fitsats-oracle-consumer",
+      "txId": "05f13a4d2724ecfe29a96747a52b7289081b4381185e26d1a1b71129025cd085",
+      "fee": 19173
+    },
+    {
+      "contract": "ST3WW7HZBWTXRQ14134RMJ7SH1Q83CVD9PS7DH036.fitsats-vault",
+      "txId": "51b525226df6d5eeaad2d5d05e88b61c2ebfa1640237042b4fa3a93d73ecdc4f",
+      "fee": 38896
+    },
+    {
+      "contract": "ST3WW7HZBWTXRQ14134RMJ7SH1Q83CVD9PS7DH036.fitsats-reward-pool-v2",
+      "txId": "133afabffe564c150e72854c729c923c160f9baad4bd791592cec70eff361b9e",
+      "fee": 56475
+    },
+    {
+      "contract": "ST3WW7HZBWTXRQ14134RMJ7SH1Q83CVD9PS7DH036.fitsats-vault-v2",
+      "txId": "68618627ecd12d56988bbd9a47b4aa32dcaffc88170c8ce6abf5adc00a0b7b8d",
+      "fee": 70774
+    }
+  ],
+  "failedDeployments": [],
+  "totalFees": 185318
+}
